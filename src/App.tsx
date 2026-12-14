@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchHotRooms } from './api/client';
+import { fetchHotRooms, syncDouyuFollows } from './api/client';
 import { CategoriesView } from './components/CategoriesView';
 import { FeaturedHero } from './components/FeaturedHero';
 import { FollowingView } from './components/FollowingView';
 import { HistoryView } from './components/HistoryView';
+import { LoginModal } from './components/LoginModal';
 import { PlayerView } from './components/PlayerView';
 import { RoomGrid } from './components/RoomGrid';
 import { SearchView } from './components/SearchView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { useAuth } from './hooks/useAuth';
 import { useStore } from './hooks/useStore';
 import type { NavTab, RoomSummary } from './types/douyu';
 
@@ -21,7 +23,21 @@ export function App() {
     clearHistory,
     patchSettings,
     saveBlockedKeywords,
+    replaceStore,
   } = useStore();
+
+  const { auth, authKey, applyUser, logout } = useAuth();
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [syncingFollows, setSyncingFollows] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!syncNotice) return;
+    const timer = window.setTimeout(() => {
+      setSyncNotice(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [syncNotice]);
 
   const [activeTab, setActiveTab] = useState<NavTab>('hot');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -102,9 +118,28 @@ export function App() {
     setRefreshTick((t) => t + 1);
   }, []);
 
+  const handleSyncFollows = useCallback(async () => {
+    setSyncingFollows(true);
+    setSyncNotice(null);
+    try {
+      const res = await syncDouyuFollows();
+      replaceStore(res.store);
+      setSyncNotice(
+        res.added > 0
+          ? `已从斗鱼同步 ${res.synced} 个关注，新增 ${res.added} 位主播`
+          : `已检查 ${res.synced} 个斗鱼关注，本地列表已最新`,
+      );
+    } catch (err) {
+      setSyncNotice((err as Error).message || '同步斗鱼关注失败');
+    } finally {
+      setSyncingFollows(false);
+    }
+  }, [replaceStore]);
+
   return (
     <div className="app-root">
       <TopBar
+        auth={auth}
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
         onGoHome={() => {
           setActiveRoomId(null);
@@ -113,6 +148,10 @@ export function App() {
         }}
         onSearch={handleSearch}
         onOpenRoom={handleOpenRoom}
+        onOpenLogin={() => setLoginModalOpen(true)}
+        onLogout={logout}
+        onSyncFollows={handleSyncFollows}
+        syncingFollows={syncingFollows}
         onRefresh={!activeRoomId && activeTab !== 'history' ? handleRefresh : undefined}
         refreshing={activeTab === 'hot' && hotLoading}
       />
@@ -132,12 +171,15 @@ export function App() {
               rid={activeRoomId}
               settings={store.settings}
               blockedKeywords={store.blockedKeywords}
+              isLoggedIn={auth.loggedIn}
+              authKey={authKey}
               isFavorite={isFavorite}
               onBack={() => setActiveRoomId(null)}
               onToggleFavorite={toggleFavorite}
               onRecordHistory={recordHistory}
               onPatchSettings={patchSettings}
               onSaveKeywords={saveBlockedKeywords}
+              onOpenLogin={() => setLoginModalOpen(true)}
             />
           ) : (
             <main className="content-scroll">
@@ -191,6 +233,12 @@ export function App() {
                 <FollowingView
                   favorites={store.favorites}
                   refreshTick={refreshTick}
+                  loggedIn={auth.loggedIn}
+                  syncingFollows={syncingFollows}
+                  syncNotice={syncNotice}
+                  onDismissSyncNotice={() => setSyncNotice(null)}
+                  onOpenLogin={() => setLoginModalOpen(true)}
+                  onSyncFollows={handleSyncFollows}
                   onSelectRoom={handleOpenRoom}
                   onRemoveFavorite={(rid) =>
                     toggleFavorite({
@@ -225,6 +273,14 @@ export function App() {
           )}
         </div>
       </div>
+
+      <LoginModal
+        open={loginModalOpen}
+        onClose={() => setLoginModalOpen(false)}
+        onSuccess={(user) => {
+          applyUser(user);
+        }}
+      />
     </div>
   );
 }

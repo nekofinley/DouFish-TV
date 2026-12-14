@@ -20,24 +20,30 @@ interface PlayerViewProps {
   rid: string;
   settings: PlayerSettings;
   blockedKeywords: string[];
+  isLoggedIn: boolean;
+  authKey: string;
   isFavorite: (rid: string) => boolean;
   onBack: () => void;
   onToggleFavorite: (room: Omit<SavedRoom, 'addedAt'>) => void;
   onRecordHistory: (room: Omit<SavedRoom, 'addedAt'>) => void;
   onPatchSettings: (partial: Partial<PlayerSettings>) => void;
   onSaveKeywords: (keywords: string[]) => void;
+  onOpenLogin: () => void;
 }
 
 export function PlayerView({
   rid,
   settings,
   blockedKeywords,
+  isLoggedIn,
+  authKey,
   isFavorite,
   onBack,
   onToggleFavorite,
   onRecordHistory,
   onPatchSettings,
   onSaveKeywords,
+  onOpenLogin,
 }: PlayerViewProps) {
   const [detail, setDetail] = useState<RoomDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,10 +172,13 @@ export function PlayerView({
             settings={settings}
             blockedKeywords={blockedKeywords}
             theaterMode={theaterMode}
+            isLoggedIn={isLoggedIn}
+            authKey={authKey}
             danmuRef={danmuCanvasRef}
             onToggleTheater={() => setTheaterMode((v) => !v)}
             onPatchSettings={onPatchSettings}
             onSaveKeywords={onSaveKeywords}
+            onOpenLogin={onOpenLogin}
           />
         ) : (
           <div className="video-stage">

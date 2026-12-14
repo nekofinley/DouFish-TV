@@ -141,3 +141,27 @@ export async function setBlockedKeywords(keywords: string[]): Promise<StoreData>
   store.blockedKeywords = clean;
   return saveStore(store);
 }
+
+export async function mergeFavorites(
+  rooms: Array<Omit<SavedRoom, 'addedAt'>>,
+): Promise<{ store: StoreData; added: number }> {
+  const store = await ensureStore();
+  const existing = new Set(store.favorites.map((f) => f.rid));
+  const now = Date.now();
+  let added = 0;
+
+  for (const room of rooms) {
+    if (!room.rid || existing.has(room.rid)) continue;
+    existing.add(room.rid);
+    store.favorites.push({
+      ...room,
+      addedAt: now,
+    });
+    added += 1;
+  }
+
+  if (added > 0) {
+    await saveStore(store);
+  }
+  return { store, added };
+}

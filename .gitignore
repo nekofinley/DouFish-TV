@@ -1,5 +1,6 @@
 node_modules/
 dist/
+desktop/webdist/
 data/
 release/
 *.log

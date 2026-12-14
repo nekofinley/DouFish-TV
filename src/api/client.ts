@@ -1,13 +1,17 @@
 import type {
+  AuthStatus,
   Category1,
   Category2,
   FavoriteLiveRoom,
   PlayerSettings,
+  QrCreateResponse,
+  QrPollResponse,
   RoomDetail,
   RoomSummary,
   SavedRoom,
   StoreData,
   StreamInfo,
+  SyncFollowsResponse,
 } from '../types/douyu';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -104,6 +108,40 @@ export function updateBlockedKeywords(keywords: string[]) {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ keywords }),
+  });
+}
+
+export function fetchAuthStatus() {
+  return requestJson<AuthStatus>('/api/auth/status');
+}
+
+export function createAuthQr() {
+  return requestJson<QrCreateResponse>('/api/auth/qr/create', {
+    method: 'POST',
+  });
+}
+
+export function pollAuthQr(code: string) {
+  return requestJson<QrPollResponse>(`/api/auth/qr/poll?code=${encodeURIComponent(code)}`);
+}
+
+export function loginWithCookie(cookie: string) {
+  return requestJson<AuthStatus>('/api/auth/cookie', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cookie }),
+  });
+}
+
+export function logoutAuth() {
+  return requestJson<AuthStatus>('/api/auth/logout', {
+    method: 'POST',
+  });
+}
+
+export function syncDouyuFollows() {
+  return requestJson<SyncFollowsResponse>('/api/auth/sync-follows', {
+    method: 'POST',
   });
 }
 

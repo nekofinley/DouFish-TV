@@ -61,9 +61,41 @@ export interface StreamInfo {
   proxyUrl: string;
   cdn: string;
   rate: number;
+  requestedRate?: number;
+  authenticated?: boolean;
   cdns: CdnOption[];
   rates: RateOption[];
   p2p: number;
+}
+
+export interface AuthUser {
+  uid: string;
+  nickname: string;
+  avatar: string;
+}
+
+export interface AuthStatus {
+  loggedIn: boolean;
+  user: AuthUser | null;
+  updatedAt?: number;
+}
+
+export interface QrCreateResponse {
+  code: string;
+  url: string;
+  expire: number;
+}
+
+export interface QrPollResponse {
+  status: 'waiting' | 'scanned' | 'confirmed' | 'expired' | 'error';
+  message?: string;
+  user?: AuthUser | null;
+}
+
+export interface SyncFollowsResponse {
+  synced: number;
+  added: number;
+  store: StoreData;
 }
 
 export interface SavedRoom {

@@ -115,6 +115,10 @@ export function useStore() {
     }
   }, []);
 
+  const replaceStore = useCallback((next: StoreData) => {
+    setStore(next);
+  }, []);
+
   return {
     store,
     loaded,
@@ -124,5 +128,6 @@ export function useStore() {
     clearHistory,
     patchSettings,
     saveBlockedKeywords,
+    replaceStore,
   };
 }

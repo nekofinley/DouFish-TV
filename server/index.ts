@@ -16,12 +16,22 @@ import {
   searchRooms,
 } from './douyu/api.js';
 import { DouyuDanmuBridge } from './douyu/danmu.js';
+import {
+  clearStoredAuth,
+  createLoginQr,
+  fetchDouyuFollows,
+  getAuthCookie,
+  getPublicAuthStatus,
+  loginWithCookie,
+  pollLoginQr,
+} from './douyu/auth.js';
 import { getStreamInfo, getStreamTargetByToken } from './douyu/stream.js';
 import {
   addFavorite,
   addHistory,
   clearHistory,
   getStore,
+  mergeFavorites,
   removeFavorite,
   setBlockedKeywords,
   updateSettings,
@@ -86,7 +96,8 @@ app.get('/api/room/:rid/stream', async (req, res) => {
     const realRid = await resolveRoomId(req.params.rid);
     const cdn = typeof req.query.cdn === 'string' ? req.query.cdn : '';
     const rate = req.query.rate !== undefined ? Number(req.query.rate) : 0;
-    const info = await getStreamInfo(realRid, { cdn, rate });
+    const cookie = await getAuthCookie();
+    const info = await getStreamInfo(realRid, { cdn, rate, cookie });
     res.json(info);
   } catch (err) {
     res.status(502).json({ error: (err as Error).message });
@@ -181,6 +192,61 @@ app.delete('/api/store/history', async (_req, res) => {
 app.put('/api/store/blocked-keywords', async (req, res) => {
   const keywords = Array.isArray(req.body?.keywords) ? req.body.keywords : [];
   res.json(await setBlockedKeywords(keywords));
+});
+
+// Auth & Douyu account endpoints
+app.get('/api/auth/status', async (_req, res) => {
+  res.json(await getPublicAuthStatus());
+});
+
+app.post('/api/auth/qr/create', async (_req, res) => {
+  try {
+    res.json(await createLoginQr());
+  } catch (err) {
+    res.status(502).json({ error: (err as Error).message });
+  }
+});
+
+app.get('/api/auth/qr/poll', async (req, res) => {
+  try {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    res.json(await pollLoginQr(code));
+  } catch (err) {
+    res.status(502).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/auth/cookie', async (req, res) => {
+  try {
+    const cookie = typeof req.body?.cookie === 'string' ? req.body.cookie : '';
+    if (!cookie.trim()) {
+      res.status(400).json({ error: '请输入 Douyu Cookie' });
+      return;
+    }
+    res.json(await loginWithCookie(cookie));
+  } catch (err) {
+    res.status(401).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/auth/logout', async (_req, res) => {
+  await clearStoredAuth();
+  res.json({ loggedIn: false, user: null });
+});
+
+app.post('/api/auth/sync-follows', async (_req, res) => {
+  try {
+    const cookie = await getAuthCookie();
+    if (!cookie) {
+      res.status(401).json({ error: '请先登录斗鱼账号' });
+      return;
+    }
+    const follows = await fetchDouyuFollows(cookie);
+    const { store, added } = await mergeFavorites(follows);
+    res.json({ synced: follows.length, added, store });
+  } catch (err) {
+    res.status(502).json({ error: (err as Error).message });
+  }
 });
 
 app.get('/api/favorites/live', async (_req, res) => {

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { DOUYU_UA } from './api.js';
+import { ensureCookieWithDid } from './auth.js';
 
 export interface CdnOption {
   name: string;
@@ -21,6 +22,8 @@ export interface StreamInfo {
   proxyUrl: string;
   cdn: string;
   rate: number;
+  requestedRate: number;
+  authenticated: boolean;
   cdns: CdnOption[];
   rates: RateOption[];
   p2p: number;
@@ -34,7 +37,6 @@ interface StreamTokenEntry {
 
 const STREAM_TTL_MS = 2 * 60 * 60 * 1000;
 const streamTokenMap = new Map<string, StreamTokenEntry>();
-const DID = '10000000000000000000000000001501';
 
 // Periodically prune expired stream tokens
 setInterval(() => {
@@ -56,7 +58,7 @@ export function getStreamTargetByToken(token: string): StreamTokenEntry | null {
   return entry;
 }
 
-function signRoomParams(jsCode: string, rid: string): string {
+function signRoomParams(jsCode: string, rid: string, did: string): string {
   const tt = Math.floor(Date.now() / 1000);
   const sandbox: Record<string, unknown> = {
     CryptoJS: {
@@ -76,22 +78,26 @@ function signRoomParams(jsCode: string, rid: string): string {
   if (typeof signFn !== 'function') {
     throw new Error('ub98484234 signer missing in homeH5Enc payload');
   }
-  return String((signFn as (r: string, d: string, t: number) => string)(rid, DID, tt));
+  return String((signFn as (r: string, d: string, t: number) => string)(rid, did, tt));
 }
 
 export async function getStreamInfo(
   rid: string,
-  options: { cdn?: string; rate?: number } = {},
+  options: { cdn?: string; rate?: number; cookie?: string } = {},
 ): Promise<StreamInfo> {
   const safeRid = rid.replace(/[^\d]/g, '');
   if (!safeRid) {
     throw new Error('Invalid numeric room id for stream');
   }
 
+  const hasAuthCookie = Boolean(options.cookie?.trim());
+  const { cookieHeader, did } = ensureCookieWithDid(options.cookie ?? '');
+
   const encRes = await fetch(`https://www.douyu.com/swf_api/homeH5Enc?rids=${safeRid}`, {
     headers: {
       'User-Agent': DOUYU_UA,
       Referer: `https://www.douyu.com/${safeRid}`,
+      Cookie: cookieHeader,
     },
     signal: AbortSignal.timeout(10000),
   });
@@ -108,18 +114,19 @@ export async function getStreamInfo(
     throw new Error('Failed to fetch Douyu stream signing script');
   }
 
-  const signed = signRoomParams(jsCode, safeRid);
+  const signed = signRoomParams(jsCode, safeRid, did);
   const cdn = options.cdn ?? '';
   const rate = Number.isFinite(options.rate) ? Number(options.rate) : 0;
 
-  // Keep hevc=0 for universal H.264 MSE FLV decoding in mpegts.js
-  const body = `${signed}&cdn=${encodeURIComponent(cdn)}&rate=${rate}&ver=Douyu_223061205&iar=1&ive=0&hevc=0&fa=0`;
+  // Use iar=0 so Douyu respects the requested rate, and keep hevc=0 for H.264 MSE FLV decoding
+  const body = `${signed}&cdn=${encodeURIComponent(cdn)}&rate=${rate}&ver=Douyu_223061205&iar=0&ive=0&hevc=0&fa=0`;
 
   const playRes = await fetch(`https://www.douyu.com/lapi/live/getH5Play/${safeRid}`, {
     method: 'POST',
     headers: {
       'User-Agent': DOUYU_UA,
       Referer: `https://www.douyu.com/${safeRid}`,
+      Cookie: cookieHeader,
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body,
@@ -163,6 +170,8 @@ export async function getStreamInfo(
     proxyUrl: `/api/stream/${token}.flv`,
     cdn: String(d.rtmp_cdn ?? cdn),
     rate: Number(d.rate ?? rate),
+    requestedRate: rate,
+    authenticated: hasAuthCookie,
     cdns: Array.isArray(d.cdnsWithName) ? d.cdnsWithName : [],
     rates: Array.isArray(d.multirates) ? d.multirates : [],
     p2p: Number(d.p2p ?? 0),

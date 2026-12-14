@@ -38,3 +38,13 @@ pnpm start
 ```powershell
 .\start-desktop.ps1
 ```
+
+## 打包与运行单文件 `DouFish.exe`
+
+可将内置前端、Go 代理后端与原生 WebView2 窗口打包为单文件绿色可执行程序（双击即可运行，无需 Node.js 环境）：
+
+```powershell
+pnpm run build:exe
+```
+
+生成的可执行文件位于 `release\DouFish.exe`，本地关注与设置保存在 `%APPDATA%\DouFish\store.json`。
